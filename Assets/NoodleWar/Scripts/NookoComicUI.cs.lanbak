@@ -1,0 +1,107 @@
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.SceneManagement;
+using System.Reflection;
+namespace NoodleWar {
+ public class NookoComicUI:MonoBehaviour{
+ public static Color Red=new Color(.72f,.13f,.13f); public static Color Ink=new Color(.12f,.16f,.14f), Paper=new Color(1,.97f,.88f), Yellow=new Color(1,.82f,.24f);
+ static Font display,body; static GUISkin skin;
+ [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+ static void Boot(){var o=new GameObject("NOOKO UI");DontDestroyOnLoad(o);o.AddComponent<NookoComicUI>();}
+ float next; bool menu;
+ public static void ApplyGUI(){
+ if(skin==null){
+ skin=Instantiate(GUI.skin);skin.font=Resources.Load<Font>("NookoUI/Barlow");
+ Texture2D texture=new Texture2D(1,1);texture.SetPixel(0,0,Paper);texture.Apply();
+ skin.box.normal.background=texture;skin.box.normal.textColor=Ink;skin.box.padding=new RectOffset(18,18,16,16);
+ skin.label.fontSize=18;skin.label.normal.textColor=Ink;skin.label.wordWrap=true;
+ var gold=new Texture2D(1,1);gold.SetPixel(0,0,Yellow);gold.Apply();
+ skin.button.normal.background=gold;skin.button.normal.textColor=Ink;
+ skin.button.hover.background=texture;skin.button.hover.textColor=Ink;
+ skin.button.fontSize=20;skin.button.fixedHeight=42;skin.button.margin=new RectOffset(3,3,7,7);
+ skin.button.font=Resources.Load<Font>("NookoUI/Bangers");
+ }
+ GUI.skin=skin;
+ }
+ static void Rect(RectTransform rt,float x,float y,float w,float h){
+ float ax=x>=1000?1:0;
+float ay=y>=680?0:1;
+if(ax==1)x-=1600;
+if(ay==0)y-=900;
+rt.anchorMin=rt.anchorMax=new Vector2(ax,ay);rt.pivot=new Vector2(ax,ay);rt.anchoredPosition=new Vector2(x,-y);rt.sizeDelta=new Vector2(w,h);
+ }
+ static void Panel(Image image,Color color){
+ image.color=color;
+ var outline=image.GetComponent<Outline>()??image.gameObject.AddComponent<Outline>();outline.effectColor=Ink;outline.effectDistance=new Vector2(2,-2);
+ var shadow=image.GetComponent<Shadow>()??image.gameObject.AddComponent<Shadow>();shadow.effectColor=Ink;shadow.effectDistance=new Vector2(5,-5);
+ }
+ static Text Text(Transform parent,string name,string text,float x,float y,float w,float h,int size,bool title=false){
+ var o=new GameObject(name,typeof(RectTransform),typeof(Text));o.transform.SetParent(parent,false);
+ var t=o.GetComponent<Text>();t.text=text;t.font=title?display:body;t.fontSize=size;t.color=Ink;
+ Rect(t.rectTransform,x,y,w,h);t.raycastTarget=false;return t;
+ }
+ void Update(){
+ if(Time.unscaledTime<next)return;next=Time.unscaledTime+.5f;
+ display=Resources.Load<Font>("NookoUI/Bangers");body=Resources.Load<Font>("NookoUI/Barlow");
+ foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)){
+ if(canvas.renderMode==RenderMode.WorldSpace)continue;
+ var scaler=canvas.GetComponent<CanvasScaler>();if(scaler){scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1600,900);scaler.matchWidthOrHeight=.5f;}
+ foreach(var t in canvas.GetComponentsInChildren<Text>(true)){if(t.name=="NOOKO title" || t.name=="Stats" || t.name=="Boost" || t.name=="Flavor Text")continue;t.font=t.GetComponentInParent<Button>()?display:body;}
+ foreach(var b in canvas.GetComponentsInChildren<Button>(true)){if(b.image)Panel(b.image,Yellow);var t=b.GetComponentInChildren<Text>();if(t){t.fontSize=28;t.color=Red;}}
+ }
+ var current=SceneManager.GetActiveScene().name=="MainMenu";
+ if(current&&!menu && FindFirstObjectByType<NoodleWar.UnityOnline.UgsMenu>()){BuildMenu();menu=true;}if(!current)menu=false;
+ }
+ void BuildMenu(){
+ var controller=FindFirstObjectByType<NoodleWar.UnityOnline.UgsMenu>();if(!controller)return;
+ var canvas=controller.GetComponentInParent<Canvas>()??FindFirstObjectByType<Canvas>();
+ if(!canvas)return;
+ foreach(var image in canvas.GetComponentsInChildren<Image>(true)){if(!image.GetComponentInParent<Selectable>())image.enabled=false;} var bg=new GameObject("NOOKO Shop Art",typeof(RectTransform),typeof(RawImage));bg.transform.SetParent(canvas.transform,false);bg.transform.SetAsFirstSibling();
+ var rt=bg.GetComponent<RectTransform>();rt.anchorMin=Vector2.zero;rt.anchorMax=Vector2.one;rt.offsetMin=rt.offsetMax=Vector2.zero;
+ bg.GetComponent<RawImage>().texture=Resources.Load<Texture2D>("NookoUI/Shop");bg.GetComponent<RawImage>().raycastTarget=false;
+ var fields=typeof(NoodleWar.UnityOnline.UgsMenu);
+ T Field<T>(string n) where T:Object{return fields.GetField(n,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(controller) as T;}
+ foreach(var t in canvas.GetComponentsInChildren<Text>(true))if(t.text.Contains("NOODLE WAR")||t.text.Contains("Noodle War"))t.gameObject.SetActive(false);
+ Text(canvas.transform,"NOOKO title","NOODLE\nWAR",64,120,560,335,140,true);
+ Text(canvas.transform,"Tagline","One cup. Two ways to cause trouble.",67,470,570,40,25);
+ string[] names={"hostButton","joinButton","practiceButton","testButton"};
+ string[] labels={"Create room","Join room","Practice","Local test"};
+ for(int i=0;i<4;i++){var b=Field<Button>(names[i]);b.transform.SetParent(canvas.transform,false);Rect(b.GetComponent<RectTransform>(),66+(i%2)*265,535+(i/2)*68,250,54);b.GetComponentInChildren<Text>().text=labels[i];}
+ var code=Field<InputField>("codeField");code.transform.SetParent(canvas.transform,false);Rect(code.GetComponent<RectTransform>(),66,688,515,50);if(code.image)Panel(code.image,Paper);
+ var status=Field<Text>("status");status.transform.SetParent(canvas.transform,false);Rect(status.rectTransform,66,755,610,100);status.fontSize=20;
+ }
+ public static void Hud(Text health,Text flavor,Text boost,Text room,Image slot){
+  if(!health)return;
+  var canvas=health.GetComponentInParent<Canvas>();
+  if(!canvas)return;
+  foreach(var label in new[]{health,flavor,boost,room}){
+   if(!label)continue;
+   if(label.transform.parent!=canvas.transform)label.transform.SetParent(canvas.transform,false);
+   foreach(var effect in label.GetComponents<BaseMeshEffect>())effect.enabled=false;
+   label.font=body;label.raycastTarget=false;label.alignment=TextAnchor.MiddleLeft;
+  }
+  var old=System.Text.RegularExpressions.Regex.Match(health.text,@"HEALTHs+(d+)");
+  if(old.Success)health.text=old.Groups[1].Value+" / 200";
+  var background=canvas.transform.Find("NOOKO Health Panel");
+  if(!background){
+   var obj=new GameObject("NOOKO Health Panel",typeof(RectTransform),typeof(Image));
+   obj.transform.SetParent(canvas.transform,false);background=obj.transform;
+   var image=obj.GetComponent<Image>();image.raycastTarget=false;Panel(image,Paper);
+  }
+  Rect((RectTransform)background,32,755,250,70);
+  background.SetSiblingIndex(health.transform.GetSiblingIndex());
+  Rect(health.rectTransform,49,766,220,48);health.fontSize=35;health.font=display;health.color=Ink;
+  if(slot){
+   if(slot.transform.parent!=canvas.transform)slot.transform.SetParent(canvas.transform,false);
+   Rect(slot.rectTransform,1240,22,330,132);slot.color=Paper;slot.enabled=true;
+   slot.transform.SetSiblingIndex(0);
+  }
+  if(flavor){
+   Rect(flavor.rectTransform,1272,55,280,56);flavor.fontSize=26;flavor.font=display;flavor.color=Red;
+   flavor.transform.SetAsLastSibling();
+  }
+  if(boost){Rect(boost.rectTransform,32,683,475,48);boost.fontSize=19;boost.color=Paper;}
+  if(room){Rect(room.rectTransform,1080,180,480,45);room.fontSize=18;room.color=Paper;}
+ }
+ }
+}

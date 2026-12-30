@@ -1,0 +1,139 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.InputSystem;
+
+namespace NoodleWar
+{
+    public sealed class NoodleTutorial : MonoBehaviour
+    {
+        public static bool Requested;
+        public static bool Active => Requested && SceneManager.GetActiveScene().name == "GrayboxArena";
+        FirstPersonController player;
+        NoodleInventory bag;
+        NoodlePickup pickup;
+        CombatHealth target;
+        Vector3 start;
+        Quaternion lookStart;
+        int step;
+        bool ate;
+        bool acquired;
+        int shotsAtStep;
+        float jumpBase;
+        float targetHealth;
+        int targetDeaths;
+        readonly string[] instructions = {
+            "WASD: walk at least 3 metres.", "Move the mouse to look around.", "SPACE: jump.",
+            "Walk into the highlighted noodle. You can carry only one.",
+            "LMB: shoot the training rival. Aim at its body.",
+            "Pick up SPICY, then press E: speed boost for 10 seconds.",
+            "Pick up CHICKEN, then E: restore 30 HP, up to 200.",
+            "Pick up BEEF, then E: your next noodle gives two separate shots.",
+            "Pick up MUSHROOM, then E: reflect attacks for 5 seconds.",
+            "Pick up SQUID, then E: reveal the rival behind obstacles for 7 seconds.",
+            "MUSHROOM class: press Q to activate your shield. It recharges in 10 seconds.",
+            "BEEF class: pick up a noodle and fire twice with LMB.",
+            "Training complete! Online matches have 2–4 players, 150-second rounds and no mid-round respawn. Most kills wins. TAB shows scores; ESC opens the menu."
+        };
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot() { SceneManager.sceneLoaded += Loaded; }
+        static void Loaded(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name != "GrayboxArena") { Requested = false; return; }
+            if (Requested) new GameObject("Interactive Tutorial").AddComponent<NoodleTutorial>();
+        }
+        System.Collections.IEnumerator Start()
+        {
+            yield return null;
+            player=FindAnyObjectByType<FirstPersonController>();
+            if(!player){Requested=false;Destroy(gameObject);yield break;}
+            bag=player.GetComponent<NoodleInventory>();
+            bag.Eaten+=OnEat;
+            start=player.transform.position;
+            lookStart=player.GetComponentInChildren<Camera>().transform.rotation;
+            foreach(var p in FindObjectsByType<NoodlePickup>(FindObjectsSortMode.None))
+            { if(!pickup) pickup=p; p.gameObject.SetActive(false); }
+            var rival=FindAnyObjectByType<PracticeRival>();
+            if(rival)
+            {
+                rival.enabled=false;
+                var agent=rival.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                if(agent)agent.enabled=false;
+                target=rival.GetComponent<CombatHealth>();
+                if(UnityEngine.AI.NavMesh.SamplePosition(player.transform.position+player.transform.forward*6,out var spot,3,UnityEngine.AI.NavMesh.AllAreas))
+                    rival.transform.position=spot.position;
+                targetHealth=target.CurrentHealth;targetDeaths=target.Deaths;
+            }
+        }
+        void OnEat(NoodleFlavor flavor){ate=true;}
+        void Supply(NoodleFlavor flavor)
+        {
+            if(!pickup)return;
+            pickup.ResetTutorialPickup();
+            pickup.SetFlavor(flavor);
+            var guess=player.transform.position+Vector3.ProjectOnPlane(player.transform.forward,Vector3.up).normalized*2;
+            if(UnityEngine.AI.NavMesh.SamplePosition(guess,out var spot,3,UnityEngine.AI.NavMesh.AllAreas)) guess=spot.position;
+            pickup.transform.position=guess;
+            foreach(var r in pickup.Visual.GetComponentsInChildren<Renderer>(true))
+                if(r.enabled)r.sharedMaterial=NWPracticeArt.Print(flavor);
+            pickup.gameObject.SetActive(true);
+        }
+        void Next()
+        {
+            step++;ate=false;acquired=false;shotsAtStep=bag.ShotsFired;
+            if(step==2)jumpBase=player.transform.position.y;
+            if(step==3)Supply(NoodleFlavor.Chicken);
+            if(step>=5&&step<=9)
+            {
+                bag.ResetForRespawn();
+                var flavors=new[]{NoodleFlavor.Spicy,NoodleFlavor.Chicken,NoodleFlavor.Beef,NoodleFlavor.Mushroom,NoodleFlavor.Squid};
+                Supply(flavors[step-5]);
+                if(step==6)player.GetComponent<CombatHealth>().TakeDamage(60,false,null);
+            }
+            if(step==10){bag.ResetForRespawn();bag.ClassId=2;}
+            if(step==11){bag.ResetForRespawn();bag.ClassId=3;Supply(NoodleFlavor.Chicken);}
+        }
+        void Update()
+        {
+            if(!bag || Online.PracticeReturn.Open)return;
+            if(step==0 && Vector3.Distance(start,player.transform.position)>3)Next();
+            else if(step==1 && Quaternion.Angle(lookStart,player.GetComponentInChildren<Camera>().transform.rotation)>30)Next();
+            else if(step==2 && player.transform.position.y>jumpBase+.2f)Next();
+            else if(step==3 && bag.HasNoodle)Next();
+            else if(step==4 && target && (target.CurrentHealth<targetHealth || target.Deaths>targetDeaths))Next();
+            else if(step>=5&&step<=9&&ate)Next();
+            else if(step==10&&bag.GetBoostRemaining(NoodleFlavor.Mushroom)>0)Next();
+            else if(step==11)
+            {
+                if(bag.HasNoodle)acquired=true;
+                if(acquired&&!bag.HasNoodle&&bag.ShotsFired-shotsAtStep>=2)Next();
+                else if(acquired&&!bag.HasNoodle){acquired=false;Supply(NoodleFlavor.Chicken);}
+            }
+        }
+        void OnGUI()
+        {
+            if(!bag||Online.PracticeReturn.Open)return;
+            NookoComicUI.ApplyGUI();
+            var old=GUI.matrix;
+            float scale=Mathf.Min(Screen.width/1600f,Screen.height/900f);
+            GUI.matrix=Matrix4x4.Scale(Vector3.one*scale);
+            GUI.Box(new Rect(32,100,940,160),"");
+            GUI.Label(new Rect(57,115,890,30),"NOOKO TRAINING  ·  "+(step+1)+" / "+instructions.Length);
+            var text=new GUIStyle(GUI.skin.label){wordWrap=true,fontSize=24};
+            GUI.Label(new Rect(57,153,890,96),instructions[step],text);
+            if(step==12&&GUI.Button(new Rect(302,280,400,65),"BACK TO MENU"))SceneManager.LoadScene("MainMenu");
+            GUI.matrix=old;
+            var eye=player.GetComponentInChildren<Camera>();
+            Transform marked=step==4&&target?target.transform:pickup&&pickup.gameObject.activeInHierarchy&&!bag.HasNoodle?pickup.transform:null;
+            if(marked&&eye)
+            {
+                var point=eye.WorldToScreenPoint(marked.position+Vector3.up);
+                if(point.z>0 && step<12)GUI.Box(new Rect(point.x-90,Screen.height-point.y-30,180,30),step==4?"TRAINING RIVAL":"PICK UP NOODLE");
+            }
+        }
+        void OnDestroy(){if(bag)bag.Eaten-=OnEat;}
+    }
+}
+
+
+
+

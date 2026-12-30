@@ -6,8 +6,19 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: 7af3b04fb62cc3640a77693dbd90850c
+  - enabled: 1
+    path: Assets/Scenes/GrayboxArena.unity
+    guid: d57e5a86478aaca459b95c3bb95ffa8f
+  - enabled: 1
+    path: Assets/Scenes/OnlineArena.unity
+    guid: e39797e71651a8347b4cbc2324b57308
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/Scenes/UnityArena.unity
+    guid: db881f07baa95c84e8c3b31befd17bd7
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  m_UseUCBPForAssetBundles: 0
