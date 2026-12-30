@@ -20,6 +20,15 @@ namespace NoodleWar
         private bool menuBuilt;
         private float nextStyleUpdate;
 
+        private void OnEnable() => SceneManager.sceneLoaded += StyleLoadedScene;
+        private void OnDisable() => SceneManager.sceneLoaded -= StyleLoadedScene;
+        private void StyleLoadedScene(Scene scene, LoadSceneMode mode)
+        {
+            menuBuilt = false;
+            nextStyleUpdate = 0f;
+            Update();
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {

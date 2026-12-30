@@ -235,11 +235,13 @@ namespace NoodleWar
             Transform marked=step==4&&target?target.transform:pickup&&pickup.gameObject.activeInHierarchy&&!bag.HasNoodle?pickup.transform:null;
             if(marked&&eye&&step<13)
             {
-                var point=eye.WorldToScreenPoint(marked.position+Vector3.up);
+                var visual=marked.GetComponentInChildren<Renderer>();
+                var anchor=visual ? new Vector3(visual.bounds.center.x,visual.bounds.max.y+.18f,visual.bounds.center.z) : marked.position+Vector3.up;
+                var point=eye.WorldToScreenPoint(anchor);
                 if(point.z>0)
                 {
-                    float x=Mathf.Clamp((point.x-offset.x)/scale-90,580,1390);
-                    float y=Mathf.Clamp((Screen.height-point.y-offset.y)/scale-36,165,650);
+                    float x=Mathf.Clamp((point.x-offset.x)/scale-90,8,1412);
+                    float y=Mathf.Clamp((Screen.height-point.y-offset.y)/scale-42,8,850);
                     Paint(new Rect(x,y,180,34),NookoComicUI.Ink);
                     var marker=new GUIStyle(counter){alignment=TextAnchor.MiddleCenter,fontSize=17};
                     marker.normal.textColor=NookoComicUI.Paper;

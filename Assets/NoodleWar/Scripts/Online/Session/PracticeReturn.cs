@@ -18,7 +18,7 @@ namespace NoodleWar.Online
 
         private void OnGUI() {
  NoodleWar.NookoComicUI.ApplyGUI();
-            if (Open) DrawMenu(Toggle, () => SceneManager.LoadScene("MainMenu"));
+            if (Open) DrawMenu(Toggle, () => { Open = false; SceneManager.LoadScene("MainMenu"); });
         }
 
         internal static void DrawMenu(System.Action resume, System.Action leave)
